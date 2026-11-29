@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Account, Category, Transaction, BudgetCategory } from '@/types/database';
 import { getLocalDateString } from '@/lib/utils';
+import { financeService } from '@/lib/financeService';
 
 export const triggerRefresh = () => {
   if (typeof window !== 'undefined') {
@@ -58,6 +59,29 @@ export function useAccounts() {
   };
 
   const updateAccount = async (id: string, updates: Partial<Account>) => {
+    // If initial_balance is being changed, persist it first then recalculate active_balance
+    if (typeof updates.initial_balance === 'number') {
+      const { error: initError } = await supabase
+        .from('accounts')
+        .update({ initial_balance: updates.initial_balance, ...( updates.name !== undefined ? { name: updates.name } : {}), ...(updates.currency !== undefined ? { currency: updates.currency } : {}) })
+        .eq('id', id);
+
+      if (initError) {
+        console.error('Error updating initial_balance:', initError);
+        return { data: null, error: initError };
+      }
+
+      try {
+        const newActiveBalance = await financeService.recalculateAccountBalance(id);
+        await fetchAccounts();
+        return { data: [{ id, active_balance: newActiveBalance }], error: null };
+      } catch (err: unknown) {
+        const error = err instanceof Error ? { message: err.message } : { message: 'Unknown error' };
+        return { data: null, error };
+      }
+    }
+
+    // Default: update fields directly (name, currency, active_balance)
     const { data, error } = await supabase
       .from('accounts')
       .update(updates)

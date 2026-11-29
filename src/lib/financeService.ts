@@ -227,6 +227,56 @@ export const financeService = {
   },
 
   /**
+   * Recalculates and writes active_balance for a given account as:
+   *   active_balance = initial_balance + sum(transactions)
+   * Call this after changing initial_balance.
+   */
+  async recalculateAccountBalance(accountId: string): Promise<number> {
+    if (!accountId) throw new Error('recalculateAccountBalance: accountId is required');
+
+    // Fetch the account
+    const { data: account, error: accError } = await supabase
+      .from('accounts')
+      .select('initial_balance')
+      .eq('id', accountId)
+      .single();
+
+    if (accError) throw accError;
+    if (!account) throw new Error(`Account ${accountId} not found`);
+
+    // Fetch all transactions for this account
+    const { data: transactions, error: txError } = await supabase
+      .from('transactions')
+      .select('amount, type, account_id, from_account_id, to_account_id')
+      .or(`account_id.eq.${accountId},from_account_id.eq.${accountId},to_account_id.eq.${accountId}`);
+
+    if (txError) throw txError;
+
+    let balance = Number(account.initial_balance);
+
+    (transactions ?? []).forEach(tx => {
+      const amount = Number(tx.amount);
+      if (tx.type === 'income' && tx.account_id === accountId) {
+        balance += amount;
+      } else if (tx.type === 'expense' && tx.account_id === accountId) {
+        balance -= amount;
+      } else if (tx.type === 'transfer') {
+        if (tx.from_account_id === accountId) balance -= amount;
+        if (tx.to_account_id === accountId) balance += amount;
+      }
+    });
+
+    const { error: updateError } = await supabase
+      .from('accounts')
+      .update({ active_balance: balance })
+      .eq('id', accountId);
+
+    if (updateError) throw updateError;
+
+    return balance;
+  },
+
+  /**
    * Adjusts an account's active_balance by the given amount.
    * Uses a direct read+update since the RPC function is not deployed yet.
    */

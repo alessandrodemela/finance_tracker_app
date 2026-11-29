@@ -28,7 +28,7 @@ export function HomeTab({ isSensitiveVisible = true }: HomeTabProps) {
   const [activeRange, setActiveRange] = useState<TimeRange>('MTD');
   const [showAccountForm, setShowAccountForm] = useState(false);
   const [editingAccount, setEditingAccount] = useState<string | null>(null);
-  const [accountForm, setAccountForm] = useState({ name: '', balance: '', currency: 'EUR' });
+  const [accountForm, setAccountForm] = useState({ name: '', balance: '', initialBalance: '', currency: 'EUR' });
 
   // Calculations
   const totalBalance = useMemo(() => {
@@ -72,13 +72,18 @@ export function HomeTab({ isSensitiveVisible = true }: HomeTabProps) {
   // Handlers
   const handleAddAccount = () => {
     setEditingAccount(null);
-    setAccountForm({ name: '', balance: '', currency: 'EUR' });
+    setAccountForm({ name: '', balance: '', initialBalance: '', currency: 'EUR' });
     setShowAccountForm(true);
   };
 
   const handleEditAccount = (acc: Account) => {
     setEditingAccount(acc.id);
-    setAccountForm({ name: acc.name, balance: acc.active_balance.toString(), currency: acc.currency || 'EUR' });
+    setAccountForm({
+      name: acc.name,
+      balance: acc.active_balance.toString(),
+      initialBalance: acc.initial_balance.toString(),
+      currency: acc.currency || 'EUR'
+    });
     setShowAccountForm(true);
   };
 
@@ -90,19 +95,26 @@ export function HomeTab({ isSensitiveVisible = true }: HomeTabProps) {
 
   const handleSaveAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    const val = parseFloat(accountForm.balance.replace(',', '.')) || 0;
 
     if (editingAccount) {
+      const initialVal = parseFloat(accountForm.initialBalance.replace(',', '.'));
+      const hasInitialChange = !isNaN(initialVal);
+
       const { error } = await updateAccount(editingAccount, {
         name: accountForm.name,
-        active_balance: val,
-        currency: accountForm.currency
+        currency: accountForm.currency,
+        // If initial balance was provided, pass it — useData will recalculate active_balance automatically
+        ...(hasInitialChange ? { initial_balance: initialVal } : {}),
       });
-      if (error) showToast('Error updating account: ' + error.message, 'error');
-      else setShowAccountForm(false);
+      if (error) showToast('Error updating account: ' + (error as { message: string }).message, 'error');
+      else {
+        showToast('Account updated — balance recalculated!', 'success');
+        setShowAccountForm(false);
+      }
     } else {
+      const val = parseFloat(accountForm.balance.replace(',', '.')) || 0;
       const { error } = await addAccount(accountForm.name, val, accountForm.currency);
-      if (error) showToast('Error adding account: ' + error.message, 'error');
+      if (error) showToast('Error adding account: ' + (error as { message: string }).message, 'error');
       else setShowAccountForm(false);
     }
   };
@@ -145,16 +157,37 @@ export function HomeTab({ isSensitiveVisible = true }: HomeTabProps) {
                   required
                 />
               </div>
-              <Input
-                label="Balance"
-                type="number"
-                inputMode="decimal"
-                step="0.01"
-                placeholder="0.00"
-                value={accountForm.balance}
-                onChange={e => setAccountForm({ ...accountForm, balance: e.target.value })}
-                required
-              />
+              {editingAccount ? (
+                // EDIT MODE: show Initial Balance (recalculates active_balance on save)
+                <>
+                  <div className="col-span-2">
+                    <Input
+                      label="Initial Balance (opening balance — active balance will be recalculated)"
+                      type="number"
+                      inputMode="decimal"
+                      step="0.01"
+                      placeholder={accountForm.initialBalance || '0.00'}
+                      value={accountForm.initialBalance}
+                      onChange={e => setAccountForm({ ...accountForm, initialBalance: e.target.value })}
+                    />
+                  </div>
+                  <div className="col-span-2 text-xs text-[var(--color-brand-secondary)] -mt-2 px-1">
+                    💡 Changing the opening balance will automatically recalculate the current balance based on all your transactions.
+                  </div>
+                </>
+              ) : (
+                // CREATE MODE: show balance directly (becomes both initial and active)
+                <Input
+                  label="Opening Balance"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={accountForm.balance}
+                  onChange={e => setAccountForm({ ...accountForm, balance: e.target.value })}
+                  required
+                />
+              )}
               <Input
                 label="Currency"
                 placeholder="EUR"
