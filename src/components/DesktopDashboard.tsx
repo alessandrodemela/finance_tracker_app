@@ -27,10 +27,9 @@ import { NetWorthChart } from '@/components/DashboardCharts';
 import { cn, formatCurrency, formatDateDDMMYYYY } from '@/lib/utils';
 import { NewTransactionModal } from '@/components/modals/NewTransactionModal';
 import { NewAccountModal } from '@/components/modals/NewAccountModal';
+import { EditAccountModal } from '@/components/modals/EditAccountModal';
 import { AccountsAccordion } from '@/components/ui/AccountsAccordion';
 import { Account } from '@/types/database';
-import { Input } from '@/components/ui/Input';
-import { Button } from '@/components/ui/Button';
 import { showToast, showConfirm } from '@/components/ui/GlobalUI';
 
 interface DesktopDashboardProps {
@@ -98,20 +97,12 @@ export function DesktopDashboard({ isSensitiveVisible, setIsSensitiveVisible }: 
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const kpiDateRange = useMemo(() => getKpiDateRange(kpiRange), [kpiRange]);
 
-  // Edit account state
-  const [editingAccount, setEditingAccount] = useState<string | null>(null);
-  const [showAccountEditForm, setShowAccountEditForm] = useState(false);
-  const [accountForm, setAccountForm] = useState({ name: '', initialBalance: '', currency: 'EUR' });
+  // Edit account modal state
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
 
   // Account handlers
   const handleEditAccount = (acc: Account) => {
-    setEditingAccount(acc.id);
-    setAccountForm({
-      name: acc.name,
-      initialBalance: acc.initial_balance.toString(),
-      currency: acc.currency || 'EUR',
-    });
-    setShowAccountEditForm(true);
+    setEditingAccount(acc);
   };
 
   const handleDeleteAccount = (acc: Account) => {
@@ -120,20 +111,18 @@ export function DesktopDashboard({ isSensitiveVisible, setIsSensitiveVisible }: 
     });
   };
 
-  const handleSaveAccountEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingAccount) return;
-    const initialVal = parseFloat(accountForm.initialBalance.replace(',', '.'));
-    const { error } = await updateAccount(editingAccount, {
-      name: accountForm.name,
-      currency: accountForm.currency,
-      ...(isFinite(initialVal) ? { initial_balance: initialVal } : {}),
-    });
-    if (error) showToast('Error: ' + (error as { message: string }).message, 'error');
-    else {
+  const handleSaveAccountEdit = async (
+    id: string,
+    data: { name: string; currency: string; initial_balance?: number }
+  ) => {
+    const { error } = await updateAccount(id, data);
+    if (error) {
+      showToast('Error: ' + (error as { message: string }).message, 'error');
+    } else {
       showToast('Account updated — balance recalculated!', 'success');
-      setShowAccountEditForm(false);
+      triggerRefresh();
     }
+    return { error };
   };
 
   // Search state
@@ -387,49 +376,6 @@ export function DesktopDashboard({ isSensitiveVisible, setIsSensitiveVisible }: 
               onDeleteClick={handleDeleteAccount}
               isSensitiveVisible={isSensitiveVisible}
             />
-
-            {/* Inline edit form — appears below accordion when editing */}
-            {showAccountEditForm && (
-              <div className="bg-[var(--color-brand-card)] border border-white/10 rounded-[2rem] p-6 animate-in slide-in-from-top-2 fade-in duration-300">
-                <form onSubmit={handleSaveAccountEdit} className="flex flex-col gap-4">
-                  <h3 className="text-white font-bold text-base">Edit Account</h3>
-                  <Input
-                    label="Account Name"
-                    placeholder="e.g. Main Checking"
-                    value={accountForm.name}
-                    onChange={e => setAccountForm({ ...accountForm, name: e.target.value })}
-                    required
-                  />
-                  <Input
-                    label="Initial Balance (opening balance — active balance will be recalculated)"
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    placeholder="0.00"
-                    value={accountForm.initialBalance}
-                    onChange={e => setAccountForm({ ...accountForm, initialBalance: e.target.value })}
-                  />
-                  <p className="text-xs text-[var(--color-brand-secondary)] -mt-2">
-                    💡 Changing the opening balance will automatically recalculate the current balance.
-                  </p>
-                  <Input
-                    label="Currency"
-                    placeholder="EUR"
-                    value={accountForm.currency}
-                    onChange={e => setAccountForm({ ...accountForm, currency: e.target.value })}
-                    required
-                  />
-                  <div className="flex gap-3 pt-2">
-                    <Button variant="ghost" type="button" onClick={() => setShowAccountEditForm(false)}>
-                      Cancel
-                    </Button>
-                    <Button type="submit">
-                      Save Changes
-                    </Button>
-                  </div>
-                </form>
-              </div>
-            )}
           </div>
 
         </div>
@@ -450,6 +396,13 @@ export function DesktopDashboard({ isSensitiveVisible, setIsSensitiveVisible }: 
         onSuccess={() => {
           triggerRefresh();
         }}
+      />
+
+      <EditAccountModal
+        isOpen={editingAccount !== null}
+        account={editingAccount}
+        onClose={() => setEditingAccount(null)}
+        onSave={handleSaveAccountEdit}
       />
 
     </div>
