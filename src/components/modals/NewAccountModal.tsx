@@ -84,86 +84,86 @@ export function NewAccountModal({ isOpen, onClose, onSuccess }: NewAccountModalP
               <Save size={40} />
             </div>
             <div className="flex flex-col gap-2">
-              <h1 className="text-4xl font-black text-white tracking-tight uppercase">ACCOUNT CREATED</h1>
-              <p className="text-[var(--color-brand-secondary)] text-sm uppercase tracking-[0.2em] font-bold">New financial source added</p>
+              <h1 className="text-3xl font-bold text-white tracking-tight">ACCOUNT CREATED</h1>
+              <p className="text-[var(--color-brand-secondary)] text-sm font-medium">New financial source added</p>
             </div>
-            <Button onClick={onClose} fullWidth className="py-5 rounded-2xl font-black uppercase tracking-widest bg-white text-black hover:bg-white/90 shadow-2xl transition-all">
+            <Button onClick={onClose} fullWidth className="py-4 rounded-xl font-bold bg-white text-black hover:bg-white/90 shadow-2xl transition-all">
               Close
             </Button>
           </div>
         ) : (
-          <div className="p-10">
-            <div className="flex items-center justify-between mb-12">
+          <div className="p-8 sm:p-10">
+            <div className="flex items-center justify-between mb-8">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center">
                   <Wallet size={20} className="text-white" />
                 </div>
-                <h2 className="text-white font-black text-lg uppercase tracking-tighter">New Account</h2>
+                <h2 className="text-white font-bold text-lg">New Account</h2>
               </div>
               <button onClick={onClose} className="p-2 text-white/40 hover:text-white transition-colors">
                 <X size={20} />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-10">
+            <form onSubmit={handleSubmit} className="space-y-6">
               {/* Account Name */}
-              <div className="flex flex-col gap-4">
-                <span className="text-[10px] font-black text-[var(--color-brand-secondary)] uppercase tracking-[0.4em] flex items-center gap-2">
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-bold text-[var(--color-brand-secondary)] uppercase tracking-wider flex items-center gap-2">
                   <Type size={12} /> Account Name
-                </span>
+                </label>
                 <input
                   type="text"
                   placeholder="e.g. Revolut, Main Bank, Cash"
                   autoFocus
                   required
-                  className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-lg font-bold text-white outline-none focus:border-white/20 transition-all"
+                  className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-base font-medium text-white outline-none focus:border-white/20 transition-all"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 />
               </div>
 
               {/* Initial Balance */}
-              <div className="flex flex-col gap-4">
-                <span className="text-[10px] font-black text-[var(--color-brand-secondary)] uppercase tracking-[0.4em] flex items-center gap-2">
+              <div className="flex flex-col gap-2">
+                <label className="text-xs font-bold text-[var(--color-brand-secondary)] uppercase tracking-wider flex items-center gap-2">
                   <Euro size={12} /> Opening Balance
-                </span>
+                </label>
                 <div className="relative">
                   <input
                     type="number"
                     step="0.01"
                     placeholder="0.00"
                     required
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 pl-12 text-lg font-mono font-bold text-white outline-none focus:border-white/20 transition-all"
+                    className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 pl-10 text-base font-mono font-medium text-white outline-none focus:border-white/20 transition-all"
                     value={formData.initial_balance}
                     onChange={(e) => setFormData({ ...formData, initial_balance: e.target.value })}
                   />
-                  <Euro className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
+                  <Euro className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" />
                 </div>
               </div>
 
-              {/* Currency Selector (Visual only for now as per schema) */}
-              <div className="flex flex-col gap-4 opacity-50 pointer-events-none">
-                <span className="text-[10px] font-black text-[var(--color-brand-secondary)] uppercase tracking-[0.4em] flex items-center gap-2">
+              {/* Currency Selector */}
+              <div className="flex flex-col gap-2 opacity-60 pointer-events-none">
+                <label className="text-xs font-bold text-[var(--color-brand-secondary)] uppercase tracking-wider flex items-center gap-2">
                   <CircleDollarSign size={12} /> Currency
-                </span>
-                <div className="w-full bg-white/5 border border-white/10 rounded-2xl py-4 px-6 text-sm font-bold text-white">
+                </label>
+                <div className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-sm font-medium text-white">
                   EUR - Euro
                 </div>
               </div>
 
               {/* Actions */}
-              <div className="flex gap-4 pt-4">
+              <div className="flex gap-3 pt-4">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="flex-1 py-5 rounded-2xl font-black uppercase tracking-[0.2em] text-[10px] bg-white/5 border border-white/10 text-white hover:bg-white/10 transition-all shadow-xl"
+                  className="flex-1 py-3 rounded-xl font-bold text-sm bg-white/5 border border-white/10 text-white hover:bg-white/10 transition-all"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex-[2] py-5 rounded-2xl font-black uppercase tracking-[0.2em] text-[10px] bg-white text-black hover:bg-white/90 shadow-[0_20px_40px_rgba(255,255,255,0.05)] transition-all active:scale-[0.98]"
+                  className="flex-[2] py-3 rounded-xl font-bold text-sm bg-white text-black hover:bg-white/90 shadow-lg transition-all active:scale-[0.98] disabled:opacity-50"
                 >
                   {loading ? 'Processing...' : 'Create Account'}
                 </button>
