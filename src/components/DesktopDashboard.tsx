@@ -27,6 +27,11 @@ import { NetWorthChart } from '@/components/DashboardCharts';
 import { cn, formatCurrency, formatDateDDMMYYYY } from '@/lib/utils';
 import { NewTransactionModal } from '@/components/modals/NewTransactionModal';
 import { NewAccountModal } from '@/components/modals/NewAccountModal';
+import { AccountsAccordion } from '@/components/ui/AccountsAccordion';
+import { Account } from '@/types/database';
+import { Input } from '@/components/ui/Input';
+import { Button } from '@/components/ui/Button';
+import { showToast, showConfirm } from '@/components/ui/GlobalUI';
 
 interface DesktopDashboardProps {
   isSensitiveVisible: boolean;
@@ -70,7 +75,7 @@ function getKpiDateRange(range: KpiRange): { start: string; end: string } {
 export function DesktopDashboard({ isSensitiveVisible, setIsSensitiveVisible }: DesktopDashboardProps) {
   const router = useRouter();
   // Data Fetching
-  const { accounts } = useAccounts();
+  const { accounts, updateAccount, deleteAccount } = useAccounts();
   const { history, current: currentBalances, loading: balancesLoading } = useAccountBalances('2024-01-01');
 
   // Auth User State
@@ -92,6 +97,44 @@ export function DesktopDashboard({ isSensitiveVisible, setIsSensitiveVisible }: 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const kpiDateRange = useMemo(() => getKpiDateRange(kpiRange), [kpiRange]);
+
+  // Edit account state
+  const [editingAccount, setEditingAccount] = useState<string | null>(null);
+  const [showAccountEditForm, setShowAccountEditForm] = useState(false);
+  const [accountForm, setAccountForm] = useState({ name: '', initialBalance: '', currency: 'EUR' });
+
+  // Account handlers
+  const handleEditAccount = (acc: Account) => {
+    setEditingAccount(acc.id);
+    setAccountForm({
+      name: acc.name,
+      initialBalance: acc.initial_balance.toString(),
+      currency: acc.currency || 'EUR',
+    });
+    setShowAccountEditForm(true);
+  };
+
+  const handleDeleteAccount = (acc: Account) => {
+    showConfirm(`Are you sure you want to delete ${acc.name}?`, async () => {
+      await deleteAccount(acc.id);
+    });
+  };
+
+  const handleSaveAccountEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAccount) return;
+    const initialVal = parseFloat(accountForm.initialBalance.replace(',', '.'));
+    const { error } = await updateAccount(editingAccount, {
+      name: accountForm.name,
+      currency: accountForm.currency,
+      ...(isFinite(initialVal) ? { initial_balance: initialVal } : {}),
+    });
+    if (error) showToast('Error: ' + (error as { message: string }).message, 'error');
+    else {
+      showToast('Account updated — balance recalculated!', 'success');
+      setShowAccountEditForm(false);
+    }
+  };
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -336,51 +379,57 @@ export function DesktopDashboard({ isSensitiveVisible, setIsSensitiveVisible }: 
           </div>
 
           {/* YOUR ACCOUNTS — takes 2/5 of the row */}
-          <div className="xl:col-span-2">
-            <DashboardCard className="h-full flex flex-col">
-              <div className="flex items-center justify-between mb-8">
-                <div>
-                  <h3 className="text-white font-bold text-lg">Your Accounts</h3>
-                </div>
-                <button
-                  onClick={() => setIsAccountModalOpen(true)}
-                  className="text-[var(--color-brand-secondary)] hover:text-white transition-colors"
-                >
-                  <Plus className="w-5 h-5" />
-                </button>
+          <div className="xl:col-span-2 flex flex-col gap-4">
+            <AccountsAccordion
+              accounts={accounts}
+              onAddClick={() => setIsAccountModalOpen(true)}
+              onEditClick={handleEditAccount}
+              onDeleteClick={handleDeleteAccount}
+              isSensitiveVisible={isSensitiveVisible}
+            />
 
-              </div>
-              <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
-                {balancesLoading ? (
-                  <div className="flex flex-col gap-4">
-                    {[1, 2, 3].map(i => (
-                      <div key={i} className="h-16 animate-pulse bg-white/5 rounded-2xl"></div>
-                    ))}
+            {/* Inline edit form — appears below accordion when editing */}
+            {showAccountEditForm && (
+              <div className="bg-[var(--color-brand-card)] border border-white/10 rounded-[2rem] p-6 animate-in slide-in-from-top-2 fade-in duration-300">
+                <form onSubmit={handleSaveAccountEdit} className="flex flex-col gap-4">
+                  <h3 className="text-white font-bold text-base">Edit Account</h3>
+                  <Input
+                    label="Account Name"
+                    placeholder="e.g. Main Checking"
+                    value={accountForm.name}
+                    onChange={e => setAccountForm({ ...accountForm, name: e.target.value })}
+                    required
+                  />
+                  <Input
+                    label="Initial Balance (opening balance — active balance will be recalculated)"
+                    type="number"
+                    inputMode="decimal"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={accountForm.initialBalance}
+                    onChange={e => setAccountForm({ ...accountForm, initialBalance: e.target.value })}
+                  />
+                  <p className="text-xs text-[var(--color-brand-secondary)] -mt-2">
+                    💡 Changing the opening balance will automatically recalculate the current balance.
+                  </p>
+                  <Input
+                    label="Currency"
+                    placeholder="EUR"
+                    value={accountForm.currency}
+                    onChange={e => setAccountForm({ ...accountForm, currency: e.target.value })}
+                    required
+                  />
+                  <div className="flex gap-3 pt-2">
+                    <Button variant="ghost" type="button" onClick={() => setShowAccountEditForm(false)}>
+                      Cancel
+                    </Button>
+                    <Button type="submit">
+                      Save Changes
+                    </Button>
                   </div>
-                ) : accounts.length > 0 ? (
-                  accounts.map(account => (
-                    <div key={account.id} className="flex items-center justify-between p-4 rounded-2xl bg-black/40 border border-white/5 hover:border-white/10 transition-colors group mb-2">
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center border border-white/10 group-hover:scale-110 transition-transform shrink-0">
-                          <Wallet className="w-5 h-5 text-white" />
-                        </div>
-                        <div>
-                          <p className="text-white font-bold text-sm">{account.name}</p>
-                          <p className="text-[var(--color-brand-secondary)] text-xs font-medium uppercase">{account.currency}</p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <p className={cn("text-white font-mono font-bold text-sm", !isSensitiveVisible && "blur-md")}>
-                          {formatCurrency(currentBalances[account.id] || 0)}
-                        </p>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-[var(--color-brand-secondary)] text-sm text-center mt-10">No accounts yet.</div>
-                )}
+                </form>
               </div>
-            </DashboardCard>
+            )}
           </div>
 
         </div>
