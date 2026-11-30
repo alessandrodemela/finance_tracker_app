@@ -28,10 +28,10 @@ export function AccountsAccordion({
   const totalBalance = accounts.reduce((sum, acc) => sum + (Number(acc.active_balance) || 0), 0);
 
   return (
-    <div className="glass-panel overflow-hidden transition-all duration-400 ease-[cubic-bezier(0.25,1,0.5,1)]">
-      {/* Header */}
+    <div className="glass-panel overflow-hidden transition-all duration-400 ease-[cubic-bezier(0.25,1,0.5,1)] flex flex-col">
+      {/* Header (Fisso in alto) */}
       <div
-        className="p-5 flex items-center justify-between cursor-pointer hover:bg-[rgba(255,255,255,0.02)] transition-colors active:bg-[rgba(255,255,255,0.04)]"
+        className="p-5 flex items-center justify-between cursor-pointer hover:bg-[rgba(255,255,255,0.02)] transition-colors active:bg-[rgba(255,255,255,0.04)] sticky top-0 z-10 bg-[rgba(13,13,13,0.95)] backdrop-blur-md border-b border-[rgba(255,255,255,0.05)]"
         onClick={() => setExpanded(!expanded)}
       >
         <div className="flex items-center gap-3 text-white">
@@ -52,7 +52,7 @@ export function AccountsAccordion({
               title="Ricalcola saldi da saldo iniziale e transazioni"
             >
               <RefreshCw size={13} className={isRecalculating ? 'animate-spin text-[var(--color-brand-accent)]' : ''} />
-              <span>{isRecalculating ? 'Sync...' : 'Sync Saldi'}</span>
+              <span>{isRecalculating ? 'Syncing...' : 'Sync Balance'}</span>
             </button>
           )}
           <div className="flex flex-col items-end">
@@ -63,16 +63,17 @@ export function AccountsAccordion({
         </div>
       </div>
 
-      {/* Expanded Content */}
+      {/* Expanded Content (Scorrevole) */}
       <div
-        className={`transition-all duration-400 ease-[cubic-bezier(0.25,1,0.5,1)] ${expanded ? 'max-h-[800px] opacity-100 border-t border-[rgba(255,255,255,0.05)]' : 'max-h-0 opacity-0 pointer-events-none'
+        className={`transition-all duration-400 ease-[cubic-bezier(0.25,1,0.5,1)] ${expanded ? 'opacity-100 flex flex-col' : 'max-h-0 opacity-0 pointer-events-none overflow-hidden'
           }`}
       >
-        <div className="p-4 flex flex-col gap-3 bg-[rgba(0,0,0,0.15)] inner-shadow">
+        {/* Lista conti scrollabile */}
+        <div className="p-4 flex flex-col gap-3 bg-[rgba(0,0,0,0.15)] inner-shadow max-h-[380px] overflow-y-auto custom-scrollbar">
           {accounts.map((account) => (
             <div
               key={account.id}
-              className="group flex flex-col p-4 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.03)] hover:border-[rgba(255,255,255,0.1)] hover:bg-[rgba(255,255,255,0.04)] transition-all duration-300 relative overflow-hidden"
+              className="group flex flex-col p-4 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.03)] hover:border-[rgba(255,255,255,0.1)] hover:bg-[rgba(255,255,255,0.04)] transition-all duration-300 relative overflow-hidden shrink-0"
             >
               {/* Subtle accent line on hover */}
               <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-[var(--color-brand-accent)] opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -115,26 +116,13 @@ export function AccountsAccordion({
             </div>
           ))}
 
-          <div className="flex flex-col sm:flex-row gap-2 mt-2">
-            <button
-              onClick={onAddClick}
-              className="flex-1 py-4 rounded-xl border border-dashed border-[rgba(255,255,255,0.15)] text-[var(--color-brand-secondary)] hover:text-white hover:border-[rgba(255,255,255,0.3)] hover:bg-[rgba(255,255,255,0.02)] transition-all duration-300 flex items-center justify-center gap-2 text-sm font-bold tracking-wide uppercase"
-            >
-              <Plus size={16} />
-              <span>Add New Account</span>
-            </button>
-            {onRecalculateClick && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onRecalculateClick(); }}
-                disabled={isRecalculating}
-                className="py-4 px-4 rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.03)] text-[var(--color-brand-secondary)] hover:text-white hover:border-[rgba(255,255,255,0.25)] hover:bg-[rgba(255,255,255,0.06)] transition-all duration-300 flex items-center justify-center gap-2 text-xs font-bold tracking-wide uppercase disabled:opacity-50"
-                title="Recalculate all account balances from initial balance and transactions"
-              >
-                <RefreshCw size={15} className={isRecalculating ? 'animate-spin' : ''} />
-                <span>{isRecalculating ? 'Syncing...' : 'Sync Saldi'}</span>
-              </button>
-            )}
-          </div>
+          <button
+            onClick={onAddClick}
+            className="w-full mt-2 py-4 rounded-xl border border-dashed border-[rgba(255,255,255,0.15)] text-[var(--color-brand-secondary)] hover:text-white hover:border-[rgba(255,255,255,0.3)] hover:bg-[rgba(255,255,255,0.02)] transition-all duration-300 flex items-center justify-center gap-2 text-sm font-bold tracking-wide uppercase shrink-0"
+          >
+            <Plus size={16} />
+            <span>Add New Account</span>
+          </button>
         </div>
       </div>
     </div>
