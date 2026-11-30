@@ -40,10 +40,26 @@ export function AccountsAccordion({
           </div>
           <span className="font-bold tracking-wide text-base">Bank Accounts</span>
         </div>
-        <div className="flex flex-col items-end">
-          <span className={`font-bold text-white text-[15px] transition-all duration-500 ${!isSensitiveVisible ? 'blur-sm select-none opacity-50' : ''}`}>
-            €{totalBalance.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </span>
+        <div className="flex items-center gap-3">
+          {onRecalculateClick && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onRecalculateClick();
+              }}
+              disabled={isRecalculating}
+              className="px-3 py-1.5 rounded-lg border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.05)] hover:bg-[rgba(255,255,255,0.1)] text-white hover:text-white transition-all flex items-center gap-1.5 text-xs font-semibold disabled:opacity-50"
+              title="Ricalcola saldi da saldo iniziale e transazioni"
+            >
+              <RefreshCw size={13} className={isRecalculating ? 'animate-spin text-[var(--color-brand-accent)]' : ''} />
+              <span>{isRecalculating ? 'Sync...' : 'Sync Saldi'}</span>
+            </button>
+          )}
+          <div className="flex flex-col items-end">
+            <span className={`font-bold text-white text-[15px] transition-all duration-500 ${!isSensitiveVisible ? 'blur-sm select-none opacity-50' : ''}`}>
+              €{totalBalance.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            </span>
+          </div>
         </div>
       </div>
 
