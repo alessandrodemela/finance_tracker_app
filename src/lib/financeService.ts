@@ -157,31 +157,43 @@ export const financeService = {
 
     if (txError) throw txError;
 
-    // Update active_balance
-    if (tx.type === 'income' && tx.account_id) {
-      await this.adjustAccountBalance(tx.account_id, Number(tx.amount));
-    } else if (tx.type === 'expense' && tx.account_id) {
-      await this.adjustAccountBalance(tx.account_id, -Number(tx.amount));
-    } else if (tx.type === 'transfer' && tx.from_account_id && tx.to_account_id) {
-      await this.adjustAccountBalance(tx.from_account_id, -Number(tx.amount));
-      await this.adjustAccountBalance(tx.to_account_id, Number(tx.amount));
-    }
+    await this.recalculateAccounts(this.getAffectedAccountIds(newTx));
 
     return newTx;
   },
 
-  async updateTransaction(oldTx: Transaction, newTxData: Omit<Transaction, 'id' | 'created_at'>) {
-    // 1. Revert old balance
-    if (oldTx.type === 'income' && oldTx.account_id) {
-      await this.adjustAccountBalance(oldTx.account_id, -Number(oldTx.amount));
-    } else if (oldTx.type === 'expense' && oldTx.account_id) {
-      await this.adjustAccountBalance(oldTx.account_id, Number(oldTx.amount));
-    } else if (oldTx.type === 'transfer' && oldTx.from_account_id && oldTx.to_account_id) {
-      await this.adjustAccountBalance(oldTx.from_account_id, Number(oldTx.amount));
-      await this.adjustAccountBalance(oldTx.to_account_id, -Number(oldTx.amount));
+  async recordTransactionsBulk(txs: Omit<Transaction, 'id' | 'created_at'>[]) {
+    if (txs.length === 0) return [];
+
+    for (const tx of txs) {
+      if (!tx.type || !['income', 'expense', 'transfer'].includes(tx.type)) throw new Error('Invalid transaction type');
+      if (!tx.amount || !isFinite(Number(tx.amount)) || Number(tx.amount) <= 0) throw new Error('Invalid amount: must be a positive number');
+      if (!tx.date) throw new Error('Date is required');
+      if (tx.type !== 'transfer' && !tx.account_id) throw new Error('account_id is required for non-transfer transactions');
+      if (tx.type !== 'transfer' && !tx.category_id) throw new Error('category_id is required for non-transfer transactions');
+      if (tx.type === 'transfer' && (!tx.from_account_id || !tx.to_account_id)) throw new Error('from_account_id and to_account_id required for transfers');
+      if (tx.type === 'transfer' && tx.from_account_id === tx.to_account_id) throw new Error('Cannot transfer to the same account');
     }
 
-    // 2. Update transaction
+    const { data: inserted, error: txError } = await supabase
+      .from('transactions')
+      .insert(txs)
+      .select();
+
+    if (txError) throw txError;
+
+    const affectedIds = new Set<string>();
+    (inserted ?? []).forEach(row => {
+      this.getAffectedAccountIds(row).forEach(id => affectedIds.add(id));
+    });
+
+    await this.recalculateAccounts(affectedIds);
+
+    return inserted ?? [];
+  },
+
+  async updateTransaction(oldTx: Transaction, newTxData: Omit<Transaction, 'id' | 'created_at'>) {
+    // 1. Update transaction first so balances always reflect committed DB state
     const { data: updated, error: updateTxError } = await supabase
       .from('transactions')
       .update(newTxData)
@@ -191,15 +203,12 @@ export const financeService = {
 
     if (updateTxError) throw updateTxError;
 
-    // 3. Apply new balance
-    if (newTxData.type === 'income' && newTxData.account_id) {
-      await this.adjustAccountBalance(newTxData.account_id, Number(newTxData.amount));
-    } else if (newTxData.type === 'expense' && newTxData.account_id) {
-      await this.adjustAccountBalance(newTxData.account_id, -Number(newTxData.amount));
-    } else if (newTxData.type === 'transfer' && newTxData.from_account_id && newTxData.to_account_id) {
-      await this.adjustAccountBalance(newTxData.from_account_id, -Number(newTxData.amount));
-      await this.adjustAccountBalance(newTxData.to_account_id, Number(newTxData.amount));
-    }
+    // 2. Recalculate all accounts touched by either the old or new transaction
+    const affectedIds = new Set<string>([
+      ...this.getAffectedAccountIds(oldTx),
+      ...this.getAffectedAccountIds(updated),
+    ]);
+    await this.recalculateAccounts(affectedIds);
 
     return updated;
   },
@@ -207,29 +216,57 @@ export const financeService = {
   async deleteTransaction(tx: Transaction) {
     if (!tx.id) throw new Error('Transaction id is required');
 
-    // 1. Revert balance
-    if (tx.type === 'income' && tx.account_id) {
-      await this.adjustAccountBalance(tx.account_id, -Number(tx.amount));
-    } else if (tx.type === 'expense' && tx.account_id) {
-      await this.adjustAccountBalance(tx.account_id, Number(tx.amount));
-    } else if (tx.type === 'transfer' && tx.from_account_id && tx.to_account_id) {
-      await this.adjustAccountBalance(tx.from_account_id, Number(tx.amount));
-      await this.adjustAccountBalance(tx.to_account_id, -Number(tx.amount));
-    }
-
-    // 2. Delete
-    const { error: delError } = await supabase
+    // 1. Delete transaction and read back the deleted row's account references
+    const { data: deleted, error: delError } = await supabase
       .from('transactions')
       .delete()
-      .eq('id', tx.id);
-    
+      .eq('id', tx.id)
+      .select('account_id, from_account_id, to_account_id')
+      .maybeSingle();
+
     if (delError) throw delError;
+
+    // 2. Recalculate all accounts that were involved (from DB row or fallback to passed tx)
+    const affectedIds = new Set<string>([
+      ...this.getAffectedAccountIds(tx),
+      ...(deleted ? this.getAffectedAccountIds(deleted) : []),
+    ]);
+    await this.recalculateAccounts(affectedIds);
+  },
+
+  getAffectedAccountIds(tx: Partial<Pick<Transaction, 'account_id' | 'from_account_id' | 'to_account_id'>>): string[] {
+    const ids: string[] = [];
+    if (tx.account_id) ids.push(tx.account_id);
+    if (tx.from_account_id) ids.push(tx.from_account_id);
+    if (tx.to_account_id) ids.push(tx.to_account_id);
+    return ids;
+  },
+
+  async recalculateAccounts(accountIds: Iterable<string>): Promise<void> {
+    const uniqueIds = Array.from(new Set(Array.from(accountIds).filter(Boolean)));
+    for (const accountId of uniqueIds) {
+      await this.recalculateAccountBalance(accountId);
+    }
+  },
+
+  async recalculateAllAccountBalances(): Promise<void> {
+    const { data: accounts, error } = await supabase
+      .from('accounts')
+      .select('id, deleted_at');
+
+    if (error) throw error;
+
+    const activeIds = (accounts ?? [])
+      .filter(a => !a.deleted_at)
+      .map(a => a.id);
+
+    await this.recalculateAccounts(activeIds);
   },
 
   /**
    * Recalculates and writes active_balance for a given account as:
    *   active_balance = initial_balance + sum(transactions)
-   * Call this after changing initial_balance.
+   * Paginates through all transactions so >1000 rows are never truncated.
    */
   async recalculateAccountBalance(accountId: string): Promise<number> {
     if (!accountId) throw new Error('recalculateAccountBalance: accountId is required');
@@ -244,27 +281,38 @@ export const financeService = {
     if (accError) throw accError;
     if (!account) throw new Error(`Account ${accountId} not found`);
 
-    // Fetch all transactions for this account
-    const { data: transactions, error: txError } = await supabase
-      .from('transactions')
-      .select('amount, type, account_id, from_account_id, to_account_id')
-      .or(`account_id.eq.${accountId},from_account_id.eq.${accountId},to_account_id.eq.${accountId}`);
+    // Fetch ALL transactions for this account in pages of 1000
+    const pageSize = 1000;
+    let from = 0;
+    let balance = Number(account.initial_balance) || 0;
 
-    if (txError) throw txError;
+    while (true) {
+      const { data: transactions, error: txError } = await supabase
+        .from('transactions')
+        .select('amount, type, account_id, from_account_id, to_account_id')
+        .or(`account_id.eq.${accountId},from_account_id.eq.${accountId},to_account_id.eq.${accountId}`)
+        .range(from, from + pageSize - 1);
 
-    let balance = Number(account.initial_balance);
+      if (txError) throw txError;
+      if (!transactions || transactions.length === 0) break;
 
-    (transactions ?? []).forEach(tx => {
-      const amount = Number(tx.amount);
-      if (tx.type === 'income' && tx.account_id === accountId) {
-        balance += amount;
-      } else if (tx.type === 'expense' && tx.account_id === accountId) {
-        balance -= amount;
-      } else if (tx.type === 'transfer') {
-        if (tx.from_account_id === accountId) balance -= amount;
-        if (tx.to_account_id === accountId) balance += amount;
-      }
-    });
+      transactions.forEach(tx => {
+        const amount = Number(tx.amount);
+        if (tx.type === 'income' && tx.account_id === accountId) {
+          balance += amount;
+        } else if (tx.type === 'expense' && tx.account_id === accountId) {
+          balance -= amount;
+        } else if (tx.type === 'transfer') {
+          if (tx.from_account_id === accountId) balance -= amount;
+          if (tx.to_account_id === accountId) balance += amount;
+        }
+      });
+
+      if (transactions.length < pageSize) break;
+      from += pageSize;
+    }
+
+    balance = Math.round(balance * 100) / 100;
 
     const { error: updateError } = await supabase
       .from('accounts')

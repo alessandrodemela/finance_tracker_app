@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Edit2, Trash2, Plus, Building2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Edit2, Trash2, Plus, Building2, RefreshCw } from 'lucide-react';
 import { Account } from '@/types/database';
 
 interface AccountsAccordionProps {
@@ -9,6 +9,8 @@ interface AccountsAccordionProps {
   onAddClick: () => void;
   onEditClick: (account: Account) => void;
   onDeleteClick: (account: Account) => void;
+  onRecalculateClick?: () => void;
+  isRecalculating?: boolean;
   isSensitiveVisible?: boolean;
 }
 
@@ -17,6 +19,8 @@ export function AccountsAccordion({
   onAddClick,
   onEditClick,
   onDeleteClick,
+  onRecalculateClick,
+  isRecalculating = false,
   isSensitiveVisible = true
 }: AccountsAccordionProps) {
   const [expanded, setExpanded] = useState(false);
@@ -95,13 +99,26 @@ export function AccountsAccordion({
             </div>
           ))}
 
-          <button
-            onClick={onAddClick}
-            className="w-full mt-2 py-4 rounded-xl border border-dashed border-[rgba(255,255,255,0.15)] text-[var(--color-brand-secondary)] hover:text-white hover:border-[rgba(255,255,255,0.3)] hover:bg-[rgba(255,255,255,0.02)] transition-all duration-300 flex items-center justify-center gap-2 text-sm font-bold tracking-wide uppercase"
-          >
-            <Plus size={16} />
-            <span>Add New Account</span>
-          </button>
+          <div className="flex flex-col sm:flex-row gap-2 mt-2">
+            <button
+              onClick={onAddClick}
+              className="flex-1 py-4 rounded-xl border border-dashed border-[rgba(255,255,255,0.15)] text-[var(--color-brand-secondary)] hover:text-white hover:border-[rgba(255,255,255,0.3)] hover:bg-[rgba(255,255,255,0.02)] transition-all duration-300 flex items-center justify-center gap-2 text-sm font-bold tracking-wide uppercase"
+            >
+              <Plus size={16} />
+              <span>Add New Account</span>
+            </button>
+            {onRecalculateClick && (
+              <button
+                onClick={(e) => { e.stopPropagation(); onRecalculateClick(); }}
+                disabled={isRecalculating}
+                className="py-4 px-4 rounded-xl border border-[rgba(255,255,255,0.1)] bg-[rgba(255,255,255,0.03)] text-[var(--color-brand-secondary)] hover:text-white hover:border-[rgba(255,255,255,0.25)] hover:bg-[rgba(255,255,255,0.06)] transition-all duration-300 flex items-center justify-center gap-2 text-xs font-bold tracking-wide uppercase disabled:opacity-50"
+                title="Recalculate all account balances from initial balance and transactions"
+              >
+                <RefreshCw size={15} className={isRecalculating ? 'animate-spin' : ''} />
+                <span>{isRecalculating ? 'Syncing...' : 'Sync Saldi'}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

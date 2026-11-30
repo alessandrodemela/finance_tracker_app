@@ -387,10 +387,11 @@ export function useAccountBalances(startDate: string = '2024-01-01') {
       if (error) console.error('[useAccountBalances] transactions error:', JSON.stringify(error, null, 2), error);
       if (!accountsData) console.error('[useAccountBalances] accounts returned null — check schema/permissions');
       if (!error && allTransactions && accountsData) {
+        const activeAccounts = accountsData.filter(acc => !acc.deleted_at);
         const currentBalances: Record<string, number> = {};
         let netWorthToday = 0;
 
-        accountsData.forEach(acc => {
+        activeAccounts.forEach(acc => {
           currentBalances[acc.id] = Number(acc.active_balance);
           netWorthToday += Number(acc.active_balance);
         });

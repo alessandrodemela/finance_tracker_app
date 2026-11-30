@@ -9,6 +9,7 @@ import {
   useAccountBalances
 } from '@/hooks/useData';
 import { supabase } from '@/lib/supabase';
+import { financeService } from '@/lib/financeService';
 import { useRouter } from 'next/navigation';
 import {
   Plus,
@@ -99,6 +100,22 @@ export function DesktopDashboard({ isSensitiveVisible, setIsSensitiveVisible }: 
 
   // Edit account modal state
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
+  const [isRecalculating, setIsRecalculating] = useState(false);
+
+  // Account handlers
+  const handleRecalculateAll = async () => {
+    setIsRecalculating(true);
+    try {
+      await financeService.recalculateAllAccountBalances();
+      triggerRefresh();
+      showToast('Saldi ricalcolati con successo!', 'success');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Errore durante il ricalcolo';
+      showToast('Errore: ' + msg, 'error');
+    } finally {
+      setIsRecalculating(false);
+    }
+  };
 
   // Account handlers
   const handleEditAccount = (acc: Account) => {
@@ -374,6 +391,8 @@ export function DesktopDashboard({ isSensitiveVisible, setIsSensitiveVisible }: 
               onAddClick={() => setIsAccountModalOpen(true)}
               onEditClick={handleEditAccount}
               onDeleteClick={handleDeleteAccount}
+              onRecalculateClick={handleRecalculateAll}
+              isRecalculating={isRecalculating}
               isSensitiveVisible={isSensitiveVisible}
             />
           </div>

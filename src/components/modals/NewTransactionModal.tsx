@@ -248,11 +248,10 @@ export function NewTransactionModal({ isOpen, onClose, onSuccess }: NewTransacti
           }
         }
 
-        for (const row of validRows) {
+        type BulkInsertData = Omit<Transaction, 'id' | 'created_at'>;
+        const txsToInsert: BulkInsertData[] = validRows.map(row => {
           const amountNum = Math.round(Math.abs(parseFloat(row.amount.replace(',', '.'))) * 100) / 100;
-          type BulkInsertData = Omit<Transaction, 'id' | 'created_at'>;
-
-          const insertData: BulkInsertData = {
+          return {
             date: row.date,
             amount: amountNum,
             type: row.type,
@@ -266,9 +265,9 @@ export function NewTransactionModal({ isOpen, onClose, onSuccess }: NewTransacti
             category_id: row.type === 'transfer' ? null : (row.category_id || null),
             budget_category_id: row.type === 'transfer' ? null : (row.budget_category_id || null),
           };
+        });
 
-          await financeService.recordTransaction(insertData);
-        }
+        await financeService.recordTransactionsBulk(txsToInsert);
 
         setSubmitted(true);
         if (onSuccess) onSuccess();
