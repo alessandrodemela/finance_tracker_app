@@ -1,6 +1,19 @@
 import { supabase } from './supabase';
 import { Transaction, MonthlySummary, BudgetVariance, Account } from '@/types/database';
 
+type TransactionInput = Omit<Transaction, 'id' | 'created_at'>;
+
+/** Throws if a transaction payload is not valid for insert or update. */
+function validateTransactionInput(tx: TransactionInput): void {
+  if (!tx.type || !['income', 'expense', 'transfer'].includes(tx.type)) throw new Error('Invalid transaction type');
+  if (!tx.amount || !isFinite(Number(tx.amount)) || Number(tx.amount) <= 0) throw new Error('Invalid amount: must be a positive number');
+  if (!tx.date) throw new Error('Date is required');
+  if (tx.type !== 'transfer' && !tx.account_id) throw new Error('account_id is required for non-transfer transactions');
+  if (tx.type !== 'transfer' && !tx.category_id) throw new Error('category_id is required for non-transfer transactions');
+  if (tx.type === 'transfer' && (!tx.from_account_id || !tx.to_account_id)) throw new Error('from_account_id and to_account_id required for transfers');
+  if (tx.type === 'transfer' && tx.from_account_id === tx.to_account_id) throw new Error('Cannot transfer to the same account');
+}
+
 export const financeService = {
   /**
    * Calculates the current balance for all accounts based on initial_balance and transactions.
@@ -140,14 +153,7 @@ export const financeService = {
   },
 
   async recordTransaction(tx: Omit<Transaction, 'id' | 'created_at'>) {
-    // Input validation
-    if (!tx.type || !['income', 'expense', 'transfer'].includes(tx.type)) throw new Error('Invalid transaction type');
-    if (!tx.amount || !isFinite(Number(tx.amount)) || Number(tx.amount) <= 0) throw new Error('Invalid amount: must be a positive number');
-    if (!tx.date) throw new Error('Date is required');
-    if (tx.type !== 'transfer' && !tx.account_id) throw new Error('account_id is required for non-transfer transactions');
-    if (tx.type !== 'transfer' && !tx.category_id) throw new Error('category_id is required for non-transfer transactions');
-    if (tx.type === 'transfer' && (!tx.from_account_id || !tx.to_account_id)) throw new Error('from_account_id and to_account_id required for transfers');
-    if (tx.type === 'transfer' && tx.from_account_id === tx.to_account_id) throw new Error('Cannot transfer to the same account');
+    validateTransactionInput(tx);
 
     const { data: newTx, error: txError } = await supabase
       .from('transactions')
@@ -165,15 +171,7 @@ export const financeService = {
   async recordTransactionsBulk(txs: Omit<Transaction, 'id' | 'created_at'>[]) {
     if (txs.length === 0) return [];
 
-    for (const tx of txs) {
-      if (!tx.type || !['income', 'expense', 'transfer'].includes(tx.type)) throw new Error('Invalid transaction type');
-      if (!tx.amount || !isFinite(Number(tx.amount)) || Number(tx.amount) <= 0) throw new Error('Invalid amount: must be a positive number');
-      if (!tx.date) throw new Error('Date is required');
-      if (tx.type !== 'transfer' && !tx.account_id) throw new Error('account_id is required for non-transfer transactions');
-      if (tx.type !== 'transfer' && !tx.category_id) throw new Error('category_id is required for non-transfer transactions');
-      if (tx.type === 'transfer' && (!tx.from_account_id || !tx.to_account_id)) throw new Error('from_account_id and to_account_id required for transfers');
-      if (tx.type === 'transfer' && tx.from_account_id === tx.to_account_id) throw new Error('Cannot transfer to the same account');
-    }
+    txs.forEach(validateTransactionInput);
 
     const { data: inserted, error: txError } = await supabase
       .from('transactions')
@@ -193,6 +191,8 @@ export const financeService = {
   },
 
   async updateTransaction(oldTx: Transaction, newTxData: Omit<Transaction, 'id' | 'created_at'>) {
+    validateTransactionInput(newTxData);
+
     // 1. Update transaction first so balances always reflect committed DB state
     const { data: updated, error: updateTxError } = await supabase
       .from('transactions')
@@ -291,6 +291,7 @@ export const financeService = {
         .from('transactions')
         .select('amount, type, account_id, from_account_id, to_account_id')
         .or(`account_id.eq.${accountId},from_account_id.eq.${accountId},to_account_id.eq.${accountId}`)
+        .order('id')
         .range(from, from + pageSize - 1);
 
       if (txError) throw txError;
